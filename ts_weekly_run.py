@@ -81,6 +81,11 @@ DEVICE_ACCOUNTS = {}          # {device id: distinct accounts in the last year},
 # The script only MARKS candidates; the agent verifies against Salesforce and creates the coaching case.
 HIGH_NOURISHMENT_THRESHOLD = 2500
 HIGH_NOURISHMENT_MIN_SCORE = 5
+# PAUSED (decided 2026-12-01, Pammie; approved by Abbie, Amy, Amalia and Naomi): the team has no capacity for the coaching calls right
+# now. While False, no host is marked as a coaching candidate, no coaching host goes in the Do Not Nourish file, and these hosts are a
+# standard Warning (the existing Warning email, no restriction). Hosts who meet the bars are still marked 'coaching_paused_candidate'
+# so staff can see who would have been on the path. Set to True to resume the path; nothing else needs to change.
+COACHING_PATH_ENABLED = False
 SIGNAL_WEIGHTS = {
     'sig1': 7,   # Shared device FP host+guest, top band (90%+); 75-89% weighs 6, 51-74% weighs 5 (2026-11-04). NOT standalone since 2026-10-22: scores only with a bad or fake guest signal
     'sig2': 7,   # Cross-dinner device FP match (needs pairing)
@@ -1460,9 +1465,11 @@ def build_case_json(cid, camp, scored_signals, score, tier, sf_data=None):
 
     # High-Nourishment coaching candidate: Warning tier only (a higher T&S tier wins and is handled as a normal case).
     # Lifetime Nourishment is the Salesforce Contact value when Pass 2 supplied it, otherwise the report column.
-    high_nourishment = bool(tier == 'warning' and score >= HIGH_NOURISHMENT_MIN_SCORE
-                            and nourishment_lifetime is not None
-                            and nourishment_lifetime >= HIGH_NOURISHMENT_THRESHOLD)
+    _meets_coaching_bars = bool(tier == 'warning' and score >= HIGH_NOURISHMENT_MIN_SCORE
+                                and nourishment_lifetime is not None
+                                and nourishment_lifetime >= HIGH_NOURISHMENT_THRESHOLD)
+    high_nourishment = bool(COACHING_PATH_ENABLED and _meets_coaching_bars)
+    coaching_paused_candidate = bool(_meets_coaching_bars and not COACHING_PATH_ENABLED)
     _n_source = 'Salesforce Contact' if (sf_data and sf_data.get('Total_Nourishment_Received__c') is not None) else 'report column (verify in Salesforce)'
     high_nourishment_note = (
         f"Warning score {score} with {nourishment} total Nourishment received ({_n_source}). "
@@ -1470,6 +1477,9 @@ def build_case_json(cid, camp, scored_signals, score, tier, sf_data=None):
     ) if high_nourishment else None
     if high_nourishment:
         bullets.insert(0, f"**High-Nourishment coaching candidate:** {high_nourishment_note}")
+    if coaching_paused_candidate:
+        bullets.insert(0, f"**Coaching path paused:** Warning score {score} with {nourishment} total Nourishment received would normally be a coaching "
+                          f"candidate. The path is paused, so this is a standard Warning (the existing Warning email, no restriction).")
 
     return {
         'id': f"case-{cid}",
@@ -1501,6 +1511,7 @@ def build_case_json(cid, camp, scored_signals, score, tier, sf_data=None):
         'bio_blank': not ((host or {}).get('Platform Bio', '') or '').strip(),
         'high_nourishment': high_nourishment,
         'high_nourishment_note': high_nourishment_note,
+        'coaching_paused_candidate': coaching_paused_candidate,
         'nourishment_eligible_this_dinner': nourishment_eligible_str,
         'nourishment_requested': nourishment_requested_str,
         'future_dinners': future_dinners_str,
@@ -3103,6 +3114,8 @@ def build_ts_ui_data(pass1_output, sf_results, campaigns, wednesday_mode=False):
         'opportunity_cases': len([c for c in cases if c.get('opportunities')]) + len([e for e in existing_cases if e.get('opportunities')]),
         # High-Nourishment coaching candidates (Warning tier, score 5+, $2,500+); the agent verifies and creates the coaching cases
         'high_nourishment': len([c for c in cases if c.get('high_nourishment')]),
+        # Hosts who meet the coaching bars while the path is paused (standard Warning; counted so staff can see them)
+        'coaching_paused_candidates': len([c for c in cases if c.get('coaching_paused_candidate')]),
     }
     high_nourishment_hosts = [
         {'name': c.get('name'), 'score': c.get('score'), 'nourishment_received': c.get('nourishment_received'),
@@ -3188,6 +3201,7 @@ def build_ts_ui_data(pass1_output, sf_results, campaigns, wednesday_mode=False):
             'dinners_reviewed': pass1_output['total_dinners'],
             'summary': final_summary,
             'high_nourishment_hosts': high_nourishment_hosts,
+            'coaching_path_paused': not COACHING_PATH_ENABLED,   # paused 2026-12-01; the review screen and agent read this
             'linked_hosts_with_own_evidence': [{'name': l['host_name'], 'score': l['one_off_score'], 'tier': l.get('one_off_tier'),
                                                 'dinner': l.get('dinner_name'), 'status': l.get('status'), 'linked_to': c.get('name')}
                                                for c in cases for l in (c.get('linked_outside_scope') or []) if (l.get('one_off_score') or 0) > 0],
@@ -3483,6 +3497,8 @@ def _member_tier(case, m):
 
 def _member_is_coaching(case, m):
     """A cluster member on the coaching path: final tier Warning and either a staff coaching_exception or the usual score and Nourishment bars."""
+    if not COACHING_PATH_ENABLED:
+        return False                        # path paused 2026-12-01: no host is on the coaching path
     if _member_tier(case, m) != 'warning':
         return False
     if m.get('coaching_exception') or m.get('high_nourishment'):
@@ -3501,6 +3517,8 @@ def _money(v):
 def _is_coaching(c):
     """A coaching-path case: final tier Warning with score and lifetime Nourishment at or above the thresholds. Counts staff downgrades from
     Nourishment Pause too (2026-10-29), not only hosts the script flagged as Warning."""
+    if not COACHING_PATH_ENABLED:
+        return False                        # path paused 2026-12-01: no host is on the coaching path
     if c.get('is_cluster') or c.get('dismissed') or _effective_tier(c) != 'warning':
         return False
     if c.get('high_nourishment') or c.get('coaching_exception'):      # coaching_exception: staff exception to the score or Nourishment bar (2026-11-05)
