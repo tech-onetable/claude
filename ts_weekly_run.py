@@ -1871,7 +1871,7 @@ def run(csv_path, lead_path=None, wednesday_mode=False):
 
     if wednesday_mode:
         # Wednesday mode: score campaigns that are Planned with Guest Count Met? = true,
-        # OR already sent (Dov may have started processing).
+        # OR already sent (Nourishment processing may have started).
         # Sent dinners are included so they surface as flagged but are excluded from
         # the preemptive Not Approved move (nourishment_sent flag handles this).
         SENT_STATUSES = {
