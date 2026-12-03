@@ -278,8 +278,8 @@ function buildApp() {
 // ── version ────────────────────────────────────────────────────────────────
 // Bump UI_VERSION and UI_UPDATED on every change to this file. The page checks GitHub's copy and
 // warns if it is newer. The check fails quietly (no warning) once the repo is private or offline.
-const UI_VERSION = 'v4.14';
-const UI_UPDATED = '2026-12-01';
+const UI_VERSION = 'v4.15';
+const UI_UPDATED = '2026-12-03';
 const UI_LATEST_URL = 'https://raw.githubusercontent.com/tech-onetable/claude/main/ts_review.html';
 let uiLatest = null; // {version, updated} from GitHub, or null if the check could not run
 function fmtUiDate(d) { try { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}); } catch(e) { return d; } }
@@ -531,10 +531,34 @@ function buildReviewView() {
       const suspendedAction = existingCases.filter(c=>c.existing_case_type==='suspension'&&!isBlocked(c));
       const suspendedPrev = existingCases.filter(c=>c.existing_case_type==='suspension'&&isBlocked(c));
       const openCases = existingCases.filter(c=>c.existing_case_type==='open_case');
-      const actionNeeded = [...suspendedAction, ...openCases];
+      // Only real suspensions go under the "suspended" heading. Open-case hosts get their own bucket (2026-12-03):
+      // most hosts with an open case are cleared to host, so they are not "action needed" and were never all suspended.
+      const actionNeeded = suspendedAction;
       const previouslyActioned = suspendedPrev;
       const noActionNeeded = existingCases.filter(c=>c.existing_case_type==='dnn'||c.existing_case_type==='warning_dnn');
       let ecHtml = '';
+
+      const escT = x => String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      // Open-case rows: show Case Status and Trust and Safety status side by side (they can differ: a case can be Closed in
+      // Case Status and Pending Decision in T&S status), this week's score and tier, and the latest note when the data has it.
+      // Older review JSON has no open_cases list: fall back to the plain note text.
+      const openCaseDetail = c => {
+        if (c.existing_case_type !== 'open_case' || !Array.isArray(c.open_cases) || !c.open_cases.length) {
+          return `<div style="font-size:12px;color:#92400E;margin-top:3px">${escT(c.note)}</div>`;
+        }
+        const lines = c.open_cases.map(k => {
+          const st = k.ts_status ? `Case Status: ${escT(k.status||'unknown')} · T&S status: ${escT(k.ts_status)}` : `Case Status: ${escT(k.status||'unknown')} · T&S status: not in this data`;
+          const opened = k.created_date ? ` · opened ${escT(k.created_date)}` : '';
+          const full = String(k.latest_note||'').trim();
+          const shown = full.length > 300 ? full.slice(0,300).trimEnd() + '…' : full;
+          const noteHtml = full
+            ? `<div style="font-size:12px;color:var(--text);margin:2px 0 0 12px" title="${escAttr(full)}">Latest note${k.latest_note_date?` (${escT(k.latest_note_date)})`:''}: ${escT(shown)}</div>`
+            : `<div style="font-size:12px;color:var(--text-sec);margin:2px 0 0 12px">${c.notes_checked ? 'No notes on this case.' : 'Latest note not in this data.'}</div>`;
+          return `<div style="margin-top:3px"><span style="font-size:12px;color:#92400E">Case ${escT(k.case_number)} · ${st}${opened}</span>${noteHtml}</div>`;
+        }).join('');
+        const sc = (c.score!=null && c.score!=='') ? `<div style="font-size:12px;color:#92400E;margin-top:3px">This week: score ${escT(c.score)}${c.tier?` (${escT(c.tier)})`:''}. Review before taking new action.</div>` : '';
+        return lines + sc;
+      };
 
       const renderRow = (c, borderColor) => `
         <div style="display:flex;justify-content:space-between;align-items:flex-start;padding:8px 0;border-top:0.5px solid ${borderColor};font-size:13px">
@@ -549,7 +573,7 @@ function buildReviewView() {
               'DNN'}</span>
             ${(c.opportunities||[]).length?`<span style="margin-left:6px">${oppBadges(c.opportunities)}</span>`:''}
             · ${c.dinner_name} · <strong>${c.campaign_status}</strong>
-            <div style="font-size:12px;color:#92400E;margin-top:3px">${c.note}</div>
+            ${openCaseDetail(c)}
           </div>
           <span style="color:var(--text-sec);font-size:12px;white-space:nowrap;margin-left:12px">${c.nourishment_received} received</span>
         </div>`;
@@ -562,6 +586,17 @@ function buildReviewView() {
             <span style="color:#C2410C;font-size:12px">${open?'▲':'▼'}</span>
           </div>
           ${open?`<div style="padding:0 16px 12px">${actionNeeded.map(c=>renderRow(c,'#FED7AA')).join('')}</div>`:''}
+        </div>`;
+      }
+
+      if (openCases.length > 0) {
+        const open = state.existingCasesOpenCaseOpen !== false;
+        ecHtml += `<div style="background:#F5F3FF;border:0.5px solid #DDD6FE;border-radius:8px;margin-bottom:8px;overflow:hidden">
+          <div onclick="state.existingCasesOpenCaseOpen=!state.existingCasesOpenCaseOpen;render()" style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;cursor:pointer">
+            <div style="font-weight:600;color:#5B21B6;font-size:13px">Open case · ${openCases.length} host${openCases.length>1?'s':''} posting this week · read the latest note before acting</div>
+            <span style="color:#5B21B6;font-size:12px">${open?'▲':'▼'}</span>
+          </div>
+          ${open?`<div style="padding:0 16px 12px">${openCases.map(c=>renderRow(c,'#DDD6FE')).join('')}</div>`:''}
         </div>`;
       }
 
