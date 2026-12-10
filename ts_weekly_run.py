@@ -4005,8 +4005,8 @@ def run_state_cli(argv):
     Writes ts_run_state_YYYYMMDD.json in the output directory. It never touches scoring or the review JSON.
       --run-state set PHASE [key=value ...]   mark PHASE done and store facts (values may be JSON, for example holds_done=true)
       --run-state show                         print the resume summary: phases done, next phase, stored facts"""
-    PHASES = ['start', 'pass1', 'scoring_queries', 'pass2', 'holds', 'checkpoint', 'host_checks',
-              'review_file', 'lookup_part2', 'complete']   # host checks run before the review file (2026-11-19, Pammie)
+    PHASES = ['start', 'pass1', 'scoring_queries', 'pass2', 'holds', 'checkpoint', 'lookup_part2', 'host_checks',
+              'review_file', 'complete']   # host checks run before the review file (2026-11-19, Pammie); lookup-only part 2 runs after the holds and before the host checks, so staff see one finished review file (2026-12-10, Pammie)
     i = argv.index('--run-state')
     args = [a for a in argv[i + 1:] if not a.startswith('--out-dir')]
     if '--out-dir' in argv:
