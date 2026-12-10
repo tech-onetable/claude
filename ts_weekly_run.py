@@ -1099,9 +1099,18 @@ def score_campaign(cid, camp, cross_dinner, high_volume, campaigns=None):
                     "AI Not Pass flag present", "Description flags only; audience flags never score", False)
         else:
             has_gi = any(raw.get(k, {}).get('threshold_met') for k in GUEST_INTEGRITY_SIGNALS)
+            # 2026-12-10 (Pammie, option B): when the only description reason is "Not Reading as a Shabbat" the signal weighs +1, not +3.
+            # That reason is a judgement about fit, not evidence of copied or templated text. Copy/Paste, Filler or Need to Elevate,
+            # a matched prior dinner and templated text still weigh +3, alone or beside it.
+            _desc_parts = [p for p in parts if any(m in p for m in DESCRIPTION_MARKERS)]
+            _only_not_reading = bool(_desc_parts) and all(
+                'not reading as' in p and not any(m in p for m in DESCRIPTION_MARKERS if m != 'not reading as') for p in _desc_parts)
+            _w17 = 1 if _only_not_reading else SIGNAL_WEIGHTS['sig17']
             add_sig('sig17',
                     f"AI-generated or templated description: {ai_flag[:80]}",
-                    "AI Not Pass flag present", "Needs guest integrity signal", has_gi)
+                    "AI Not Pass flag present" + (" (Not Reading as a Shabbat only: weight 1)" if _only_not_reading else ""),
+                    "Needs guest integrity signal", has_gi, contribution=(_w17 if has_gi else 0))
+            raw['sig17']['weight'] = _w17
 
     # ── Signal 15, from the lookup history (2026-11-04, Pammie) ─────────────────
     _hh = LOOKUP_HISTORY.get(((host or {}).get('Contact ID') or '')[:15])
