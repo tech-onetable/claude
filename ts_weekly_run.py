@@ -702,10 +702,10 @@ def score_campaign(cid, camp, cross_dinner, high_volume, campaigns=None):
                     f"Guest email bounces ({'90%+' if pct >= 0.90 else '75-89%'}): {len(bounced)}/{n} ({round(100*pct)}%) -- any bounce type",
                     f"{round(100*pct)}% ({len(bounced)}/{n} guests)", "75%+", True, contribution=_w12)
             raw['sig12']['weight'] = _w12
-        elif n >= MIN_GUESTS_FOR_BOUNCE and pct > 0.50:
+        elif n >= MIN_GUESTS_FOR_BOUNCE and pct >= 0.50:   # 50% and up (decided 2026-11-04; was > 0.50 until 2026-12-16, Pammie)
             add_sig('sig12_low',
                     f"Guest email bounces (50-74%): {len(bounced)}/{n} ({round(100*pct)}%) -- any bounce type",
-                    f"{round(100*pct)}% ({len(bounced)}/{n} guests)", ">50-74% (needs pairing)", True)
+                    f"{round(100*pct)}% ({len(bounced)}/{n} guests)", "50-74% (needs pairing)", True)
 
         # ── Signal 24 (NEW 2026-10-14): unrecognized domains on the guests who did NOT bounce ──
         # When half or more of a dinner's guests bounce, the remaining guests are suspect too. If most of
