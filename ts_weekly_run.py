@@ -1755,7 +1755,7 @@ def compute_host_profile_chains(all_campaigns):
 def creation_device_groups(all_campaigns, flagged15):
     """Dinner-creation devices used by several hosts in this week's report (2026-11-19, Pammie).
     A device qualifies at 3 to 9 hosts, or at 2 hosts when one of them is flagged. 10 or more hosts is shared infrastructure.
-    Returns {device: {host id (15): name}} for qualifying devices only. Week only: no year-long account count."""
+    Returns {device: {host id (15): name}} for qualifying devices only. A device with 20+ accounts in the last year (--device-accounts, 2026-12-16) is shared infrastructure and is left out."""
     def _nm(h):
         return ((h.get('First Name', '') or '') + ' ' + (h.get('Last Name', '') or '')).strip()
     dev = collections.defaultdict(dict)
@@ -1770,6 +1770,8 @@ def creation_device_groups(all_campaigns, flagged15):
         n_h = len(members)
         if n_h >= CREATION_DEVICE_SHARED_AT:
             continue
+        if DEVICE_ACCOUNTS.get(fp, 0) >= DEVICE_ACCOUNTS_SHARED:
+            continue   # 20+ accounts in the last year is shared infrastructure, same lookup as guest devices (2026-12-16, Pammie)
         if n_h >= CREATION_DEVICE_MIN_HOSTS or (n_h >= 2 and any(i in flagged15 for i in members)):
             out[fp] = members
     return out
@@ -1792,7 +1794,7 @@ def compute_lookup_hosts(all_campaigns, scope_campaigns, high_volume, flagged15,
     def nm(h):
         return ((h.get('First Name', '') or '') + ' ' + (h.get('Last Name', '') or '')).strip()
 
-    devices_in_play = set()
+    devices_in_play = set(creation_device_groups(all_campaigns, flagged15))   # creation devices get the same 20+ accounts check (2026-12-16, Pammie)
     for cid, camp in scope_campaigns.items():
         h = camp.get('host')
         h15 = ((h or {}).get('Contact ID') or '')[:15]
