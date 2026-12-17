@@ -2425,6 +2425,48 @@ def normalize_address(addr):
     return addr.lower()
 
 
+DEVICE_SIGNAL_KEYS = ('sig1', 'sig2', 'sig3', 'sig_cdev')
+
+def case_device_links(cid, campaigns, signal_keys):
+    """Full device IDs behind a case's device signals, each with the backend device activity link (2026-12-17, Pammie).
+    Covers the dinner-creation device too. Devices with 20+ accounts in the last year are shared infrastructure and are left out
+    only when the check has been run, so a card never lists a device the score ignored. Returns [] when the case has no device signal."""
+    if not any(k in (signal_keys or ()) for k in DEVICE_SIGNAL_KEYS):
+        return []
+    camp = campaigns.get(cid) or {}
+    host = camp.get('host') or {}
+    def _clean(v):
+        v = str(v or '').strip()
+        return v if len(v) > 8 and v.lower() not in ('nan', 'none') else ''
+    found = collections.OrderedDict()   # fingerprint -> role
+    def _add(fp, role):
+        if fp and DEVICE_ACCOUNTS.get(fp, 0) < DEVICE_ACCOUNTS_SHARED and fp not in found:
+            found[fp] = role
+    guest_counts = collections.Counter(_clean(g.get('RSVP Device Fingerprint ID')) for g in camp.get('guests', []) if (g.get('Member Status', '') or '').lower() != 'host')
+    guest_counts.pop('', None)
+    host_fps = {fp for fp in (_clean(host.get(k)) for k in ('RSVP Device Fingerprint ID', 'Dinner Created Device ID', 'Profile Created Device ID')) if fp}
+    if 'sig_cdev' in signal_keys:
+        for k, role in (('Dinner Created Device ID', 'Dinner creation device (host)'), ('Profile Created Device ID', 'Profile creation device (host)')):
+            fp = _clean(host.get(k))
+            if not fp:
+                continue
+            others = {c2 for c2, cp in campaigns.items() if c2 != cid and any(_clean((cp.get('host') or {}).get(k2)) == fp for k2 in ('Dinner Created Device ID', 'Profile Created Device ID'))}
+            if others:
+                _add(fp, role)
+    if 'sig1' in signal_keys:
+        for fp in guest_counts:
+            if fp in host_fps:
+                _add(fp, 'Host and guest share this device')
+    if 'sig3' in signal_keys:
+        for fp, n in guest_counts.most_common():
+            if n >= 3:
+                _add(fp, f'{n} guests RSVP\'d from this device')
+    if 'sig2' in signal_keys:
+        for fp in guest_counts:
+            if sum(1 for c2, cp in campaigns.items() if c2 != cid and any(_clean(g.get('RSVP Device Fingerprint ID')) == fp for g in cp.get('guests', []))) >= 1:
+                _add(fp, 'Guest device also seen at other dinners')
+    return [{'fingerprint': fp, 'url': FP_BASE.format(fp), 'role': role, 'accounts': DEVICE_ACCOUNTS.get(fp)} for fp, role in found.items()]
+
 def build_ts_ui_data(pass1_output, sf_results, campaigns, wednesday_mode=False):
     """
     Build final ts_ui_data JSON from Pass 1 results + Salesforce data.
@@ -2958,6 +3000,7 @@ def build_ts_ui_data(pass1_output, sf_results, campaigns, wednesday_mode=False):
                     ip_notes.append(f"Shares IP {ip} with {', '.join(partner_names)} -- possible coordination, review together.")
             if ip_notes:
                 case['bullets'] = case.get('bullets', []) + [f"**Shared IP:** {n}" for n in ip_notes]
+        case['device_links'] = case_device_links(cid, campaigns, {k for k, v in (d.get('signals') or {}).items() if v.get('threshold_met') or v.get('score_contribution')})
         cases.append(case)
 
     # Wednesday mode: surface Nourishment Pause and above only

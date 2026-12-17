@@ -278,8 +278,8 @@ function buildApp() {
 // ── version ────────────────────────────────────────────────────────────────
 // Bump UI_VERSION and UI_UPDATED on every change to this file. The page checks GitHub's copy and
 // warns if it is newer. The check fails quietly (no warning) once the repo is private or offline.
-const UI_VERSION = 'v4.15';
-const UI_UPDATED = '2026-12-03';
+const UI_VERSION = 'v4.16';
+const UI_UPDATED = '2026-12-17';
 const UI_LATEST_URL = 'https://raw.githubusercontent.com/tech-onetable/claude/main/ts_review.html';
 let uiLatest = null; // {version, updated} from GitHub, or null if the check could not run
 function fmtUiDate(d) { try { return new Date(d + 'T12:00:00').toLocaleDateString('en-US', {month:'short', day:'numeric', year:'numeric'}); } catch(e) { return d; } }
@@ -507,7 +507,7 @@ function buildReviewView() {
               </tr></thead>
               <tbody>${stdWarnings.map((c,i)=>`<tr style="border-top:0.5px solid var(--border);background:${i%2===0?'#fff':'#FAFAF8'}">
                 <td style="padding:10px 16px"><a href="${c.sf_url}" target="_blank" style="color:var(--text);text-decoration:underline;font-weight:500">${c.name}</a> ${copyBtn(c.name, 'Copy name', 'Copy host name')}${caseOpps(c).length?` <span style="margin-left:6px">${oppBadges(caseOpps(c))}</span>`:''}</td>
-                <td style="padding:10px 16px;color:var(--text-sec)">${(c.signals||[]).filter(s=>s.score_contribution>0).map(s=>s.name).join(', ')}</td>
+                <td style="padding:10px 16px;color:var(--text-sec)">${(c.signals||[]).filter(s=>s.score_contribution>0).map(s=>s.name).join(', ')}${(c.device_links||[]).length?`<div class="device-links" style="margin-top:4px;font-size:11px">${c.device_links.map(d=>`${escAttr(d.role||'Device')}: <a class="purple-link" href="${escAttr(d.url||'#')}" target="_blank" rel="noopener" style="font-family:monospace;word-break:break-all">${escAttr(d.fingerprint||'')}</a>`).join('<br>')}</div>`:''}</td>
                 <td style="padding:10px 8px;text-align:center;font-weight:500">${c.score}</td>
                 <td style="padding:10px 16px;text-align:right;color:var(--text-sec)">${c.nourishment_received||'—'}</td>
                 <td style="padding:10px 16px;text-align:right;white-space:nowrap">
@@ -773,7 +773,7 @@ function buildCaseBody(c, a, actioned, displayTier) {
           const isClean = d.assessment&&d.assessment.toLowerCase().includes('clean');
           const assessColor = isPrimary?'var(--wine)':isCross?'#b45309':isSupport?'var(--text-sec)':'#166534';
           const fp = d.fingerprint||'';
-          const shortFp = fp.length>16?fp.slice(0,16)+'...':fp;
+          const shortFp = fp;   // full device ID, never truncated (2026-12-17)
           return `<tr style="border-bottom:0.5px solid var(--border)">
             <td style="padding:6px 8px"><a class="purple-link" href="${d.url||'#'}" target="_blank" style="font-family:monospace;font-size:11px">${shortFp}</a></td>
             <td style="padding:6px 8px;color:var(--text-sec)">${d.accounts||'—'}</td>
@@ -781,6 +781,13 @@ function buildCaseBody(c, a, actioned, displayTier) {
             <td style="padding:6px 8px;font-weight:600;color:${assessColor}">${d.assessment||'—'}</td>
           </tr>`;
         }).join('')}</tbody>
+      </table>
+    `:''}
+    ${!c.is_cluster&&c.device_links&&c.device_links.length?`
+      <div class="section-label" style="margin-top:12px">Device IDs behind this case</div>
+      <table class="device-links" style="width:100%;border-collapse:collapse;font-size:12px;margin-bottom:8px">
+        <thead><tr style="text-align:left;border-bottom:1px solid var(--border);color:var(--text-sec)"><th style="padding:5px 8px;font-weight:600">Device ID</th><th style="padding:5px 8px;font-weight:600">Role</th><th style="padding:5px 8px;font-weight:600">Accounts (last year)</th></tr></thead>
+        <tbody>${c.device_links.map(d=>`<tr style="border-bottom:0.5px solid var(--border)"><td style="padding:6px 8px"><a class="purple-link" href="${escAttr(d.url||'#')}" target="_blank" rel="noopener" style="font-family:monospace;font-size:11px;word-break:break-all">${escAttr(d.fingerprint||'')}</a></td><td style="padding:6px 8px;color:var(--text-sec)">${escAttr(d.role||'')}</td><td style="padding:6px 8px;color:var(--text-sec)">${d.accounts==null?'not checked':escAttr(String(d.accounts))}</td></tr>`).join('')}</tbody>
       </table>
     `:''}
     ${c.is_cluster?`<div style="font-size:12px;color:var(--text-sec);margin:4px 0 8px;padding:0 2px">Score shown is the highest individual score — not a combined total.</div>`:''}
